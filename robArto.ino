@@ -1,6 +1,11 @@
 #include <Braccio.h>
 #include <Servo.h>
 
+#define TRIGGER_PIN 4
+#define ECHO_PIN 2
+
+#define DISTANCE_THRESHOLD 10
+
 Servo base;
 Servo shoulder;
 Servo elbow;
@@ -16,6 +21,11 @@ const int g_gripper_open = 10;
 const int g_gripper_closed = 80;
 
 void setup() {
+  pinMode(TRIGGER_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+
+  Serial.begin(9600);
+
   // Initialization functions and set up the initial position for Braccio
   // All the servo motors will be positioned in the "safety" position:
   // Base (M1):90 degrees
@@ -25,6 +35,32 @@ void setup() {
   // Wrist rotation (M5): 90 degrees
   // gripper (M6): 10 degrees
   Braccio.begin();
+}
+
+// Return the distance read by the ultrsonic sensor.
+// -1 if the out of range.
+long readDistance() {
+  digitalWrite(TRIGGER_PIN, LOW);
+
+  digitalWrite(TRIGGER_PIN, HIGH);
+  // Send a pulse of 10 microsec
+  delayMicroseconds(10);
+  digitalWrite(TRIGGER_PIN, LOW);
+
+  long duration = pulseIn(ECHO_PIN, HIGH, 0);
+  long distance = 0.034 * duration / 2;
+
+  if (duration > 1000) {
+    return -1;
+  }
+
+  return distance;
+}
+
+bool detectObject(long threshold) {
+  long distance = readDistance();
+  Serial.println(distance);
+  return (distance > -1 && distance <= threshold);
 }
 
 /*
@@ -61,6 +97,7 @@ void betterServoMovement(int Vdelay, int Vbase, int Vshoulder, int Velbow, int V
 
 void pickup() {
   betterServoMovement(65, g_base_pickup, 90, g_elbow_down, 30, 90, g_gripper_open);
+
   delay(500);
   gripper.write(g_gripper_closed);
   delay(1500);
@@ -87,7 +124,7 @@ void putdown() {
 }
 
 void loop() {
-   /*
+  /*
    Step Delay: a milliseconds delay between the movement of each servo. Allowed values from 10 to 30 msec.
    M1=base degrees. Allowed values from 0 to 180 degrees
    M2=shoulder degrees. Allowed values from 15 to 165 degrees
@@ -98,6 +135,9 @@ void loop() {
   */
   // (step delay, M1, M2, M3, M4, M5, M6);
 
-  pickup();
-  putdown();
+  delay(500);
+  if (detectObject(DISTANCE_THRESHOLD)) {
+    pickup();
+    putdown();
+  }
 }
