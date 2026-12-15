@@ -94,23 +94,58 @@ At 9600 baud, the periodic `diag` line reports:
    arm's current position. This sketch smooths the shoulder only, so assess
    the other joints' path before testing.
 
-## Experiment record (2026-12-11)
+## Send the staged pose from Python
 
-- Compiled for `arduino:renesas_uno:unor4wifi` with Arduino CLI 1.6.0 and
-  `PubSubClient` 2.8. The Braccio library emitted an architecture compatibility
-  warning, but compilation succeeded.
-- Ran Mosquitto 2.1.4 with authentication, bound to the host LAN address
-  `192.168.1.159:1883`. A local publisher/subscriber test confirmed payload
-  delivery on `robArto/motors`.
-- The Uno connected from `192.168.1.160` as `robArto-uno-r4`, received CONNACK,
-  subscribed to `robArto/motors`, and maintained the session with MQTT
-  PINGREQ/PINGRESP.
-- Published a malformed payload; the broker forwarded it to the Uno and Serial
-  reported it as invalid. No movement occurred for that test.
-- Published valid angles `90,45,180,180,90,10`. The broker forwarded the
-  command and the arm moved substantially. This confirmed the valid command
-  path, but also showed those angles are not a safe transition from the arm's
-  then-current pose. Do not treat the Braccio startup pose as a safe path from
-  arbitrary positions.
-- The temporary broker was stopped after testing. Local Wi-Fi/MQTT credentials
-  remain only in the ignored `robArto_secrets.h`.
+With the MQTT broker running and the Uno subscribed, install the Python
+dependency and inspect the planned messages from the repository root:
+
+```sh
+python3 -m pip install -r scripts/requirements.txt
+python3 scripts/move_braccio.py --dry-run
+```
+
+To publish the three staged messages, run:
+
+```sh
+python3 scripts/move_braccio.py
+```
+
+The script reads broker settings from the root `robArto_secrets.h`, prints all
+targets, validates each motor range, and requires typing `MOVE`. It publishes
+in order with two seconds between messages and QoS 1; it does not start the
+broker. The current sequence commands M1 (base) to 5 degrees and ends with M6
+(gripper) at 73 degrees. Since commands are absolute, confirm the base is
+already at 5 degrees and the full movement path is clear before confirming;
+otherwise the base will rotate to 5. The staged values are not a
+collision-checked trajectory or a guarantee of vertical extension.
+
+The sketch limits M6 to 10-73 degrees, and automatic pickup now closes it at
+73 degrees to match that limit. A command with M6=90 is rejected; the sketch
+prints the offending motor and allowed range before rejecting the command.
+
+## Experiment record (2026-12-15)
+
+- The Uno connected to an authenticated Mosquitto broker at
+  `192.168.1.159:1883` from `192.168.1.158` as `robArto-uno-r4` and subscribed
+  to `robArto/motors`. A malformed `invalid` payload reached the board and was
+  rejected without movement.
+- These staged commands were delivered to the board:
+  `90,60,150,150,90,10`, `90,75,120,120,90,10`, and
+  `90,90,90,90,90,10`. The arm moved, but the user reported that the motion
+  was too exaggerated. This demonstrated that valid MQTT messages actuate the
+  arm; it did not establish that the pose sequence is collision-safe.
+- The Python sender was moved to `scripts/move_braccio.py`. Its current staged
+  targets are `5,60,120,150,90,10`, `5,80,100,120,90,10`, and
+  `5,90,90,90,90,73`. The first angle is the base target, so this sequence
+  rotates the base to 5 degrees unless it is already there. This current
+  sequence has only been checked with `--dry-run` and a loopback-only broker;
+  it has not been run on the physical arm.
+- Running the Python sender while Mosquitto was stopped failed with
+  `Connection refused`; no message was delivered in that attempt. Start the
+  broker first, then run `python3 scripts/move_braccio.py`.
+- An MQTT command with M6=90 is rejected because the documented limit is
+  10-73. The automatic close angle was aligned from 80 to the supported maximum
+  of 73, and rejected commands now report the motor and allowed range.
+- The current sketch compiles for `arduino:renesas_uno:unor4wifi`; the Braccio
+  library still emits an architecture compatibility warning. Local MQTT
+  credentials remain in the git-ignored root `robArto_secrets.h`.

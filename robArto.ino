@@ -72,8 +72,10 @@ const int g_elbow_down = 30;
 const int g_elbow_up = 45;
 const int g_base_pickup = 5;
 const int g_base_putdown = 107;
-const int g_gripper_open = 10;
-const int g_gripper_closed = 80;
+const uint8_t GRIPPER_MIN_ANGLE = 10;
+const uint8_t GRIPPER_MAX_ANGLE = 73;
+const uint8_t g_gripper_open = GRIPPER_MIN_ANGLE;
+const uint8_t g_gripper_closed = GRIPPER_MAX_ANGLE;
 const int step_delay = 150;
 
 // Poses calculated by pickup() and reused by putdown(): shoulder, elbow, wrist tilt
@@ -105,9 +107,19 @@ bool parseMotorCommand(const byte *payload, unsigned int length, MotorCommand &c
       position++;
     }
 
-    uint8_t minimum = motor == 1 ? 15 : (motor == 5 ? 10 : 0);
-    uint8_t maximum = motor == 1 ? 165 : (motor == 5 ? 73 : 180);
-    if (angle < minimum || angle > maximum) return false;
+    uint8_t minimum = motor == 1 ? 15 : (motor == 5 ? GRIPPER_MIN_ANGLE : 0);
+    uint8_t maximum = motor == 1 ? 165 : (motor == 5 ? GRIPPER_MAX_ANGLE : 180);
+    if (angle < minimum || angle > maximum) {
+      Serial.print("M");
+      Serial.print(motor + 1);
+      Serial.print(" angle ");
+      Serial.print(angle);
+      Serial.print(" outside allowed range ");
+      Serial.print(minimum);
+      Serial.print("-");
+      Serial.println(maximum);
+      return false;
+    }
     command.angles[motor] = angle;
 
     while (position < length && (payload[position] == ' ' || payload[position] == '\t')) position++;
