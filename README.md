@@ -14,12 +14,62 @@ pickup-and-putdown movement; queued commands execute after that movement and
 before another sensor-triggered pickup. Commands and queued work are lost on
 reset.
 
-The Uno R4 WiFi requires a 2.4GHz network. The MQTT broker can be entirely
-local—no internet access is required—but it must be reachable over the LAN.
-Use the broker host's LAN IP in the sketch settings, not `localhost` (which
-would refer to the Uno itself). Configure an authenticated broker listener on
-the LAN; Mosquitto's default `mosquitto -v` listener accepts connections only
-from the local machine.
+## Gateway middleware
+
+The Rust service in `gateway/` starts an authenticated MQTT broker and runs
+the middleware relay:
+
+```text
+client -> robArto/client/motors -> Rust gateway -> robArto/motors -> Braccio
+```
+
+The Uno and clients connect directly to the broker started by the gateway. Its
+internal relay subscribes to `robArto/client/motors`, validates six
+comma-separated motor angles using the same limits as the sketch, then
+republishes valid payloads to `robArto/motors`. Invalid input is logged and
+not forwarded. This is the API-facing validation layer: malformed client
+commands are rejected at the gateway before they reach the Braccio.
+
+The sketch independently parses and range-checks every command before queuing
+it. This is an actuator safety guard, not a replacement for the gateway's
+client-facing validation. The broker currently uses shared credentials without
+topic-level access controls, so an MQTT client could publish directly to
+`robArto/motors` and bypass the relay. The MCU must therefore continue to
+reject malformed or out-of-range commands itself. Keep the gateway's documented
+limits aligned with the sketch's limits.
+
+Run it from the repository root; the gateway loads the MQTT username and
+password from `robArto_secrets.h`, so they match the values used by the
+Arduino and Python sender:
+
+```sh
+cd gateway
+cargo run
+```
+
+By default the broker listens on `0.0.0.0:1883`; override this with
+`MQTT_LISTEN`, e.g. `MQTT_LISTEN=192.168.1.10:1883 cargo run`. The embedded
+broker replaces the separate Mosquitto process. Keep it running while using
+the Python sender or Braccio. It uses MQTT username/password authentication
+but no TLS; keep it on a trusted local network and do not expose port 1883 to
+the public internet.
+
+Run the gateway validator tests with:
+
+```sh
+cd gateway
+cargo test
+```
+
+The middleware was smoke-tested with its embedded broker on loopback: the
+Python sender's valid commands were forwarded to `robArto/motors`, and an
+out-of-range gripper angle was rejected without forwarding. No physical arm
+was connected during this relay test.
+
+The Uno R4 WiFi requires a 2.4GHz network. The gateway broker can be entirely
+local—no internet access is required—but must be reachable over the LAN. Set
+`ROBARTO_MQTT_BROKER` in `robArto_secrets.h` to the gateway host's LAN IP, not
+`localhost` (which would refer to the Uno itself).
 
 ### Local credentials
 
@@ -64,35 +114,36 @@ At 9600 baud, the periodic `diag` line reports:
 
 1. Connect the Uno and broker host to the same 2.4GHz LAN. Internet access is
    not needed. Create the local credentials header above.
-2. Run an authenticated Mosquitto listener bound to the host's LAN IP, e.g.
-   `192.168.1.10:1883`. Ensure client isolation is disabled if the AP has that
-   option.
+2. Start the gateway with `cd gateway && cargo run`. It starts the broker and
+   the validation relay on port 1883.
 3. Keep the sensor clear, open Serial Monitor at 9600 baud, and wait for
    `mqtt=1`. The broker should log client `robArto-uno-r4` connecting and
    subscribing to `robArto/motors`.
-4. First verify receipt without movement by publishing malformed input:
+4. First verify the client-to-gateway path without movement by publishing
+   malformed input:
 
    ```sh
    mosquitto_pub -h <BROKER_IP> -p 1883 -u <MQTT_USER> -P <MQTT_PASSWORD> \
-     -t robArto/motors -m invalid
+     -t robArto/client/motors -m invalid
    ```
 
-   The sketch should print `Invalid MQTT motor command`; no motor command is
-   queued.
+   The gateway should log a rejected command; nothing is forwarded to the
+   Braccio.
 5. Only after confirming the arm's current pose and clearing its path, publish
    a valid command. For example:
 
    ```sh
    mosquitto_pub -h <BROKER_IP> -p 1883 -u <MQTT_USER> -P <MQTT_PASSWORD> \
-     -t robArto/motors -m '90,45,180,180,90,10'
+     -t robArto/client/motors -m '90,45,180,180,90,10'
    ```
 
-   The sketch should print `Executing queued MQTT motor command` followed by
-   `MQTT motor command finished`. Do not use retained messages: a retained
-   motor command may be replayed on subscription. These are absolute angles,
-   not a safe trajectory; a valid command can cause large movement from the
-   arm's current position. This sketch smooths the shoulder only, so assess
-   the other joints' path before testing.
+   The gateway forwards it to `robArto/motors`, and the sketch should print
+   `Executing queued MQTT motor command` followed by `MQTT motor command
+   finished`. Do not use retained messages: a retained motor command may be
+   replayed on subscription. These are absolute angles, not a safe trajectory;
+   a valid command can cause large movement from the arm's current position.
+   This sketch smooths the shoulder only, so assess the other joints' path
+   before testing.
 
 ## Send the staged pose from Python
 
@@ -112,12 +163,14 @@ python3 scripts/move_braccio.py
 
 The script reads broker settings from the root `robArto_secrets.h`, prints all
 targets, validates each motor range, and requires typing `MOVE`. It publishes
-in order with two seconds between messages and QoS 1; it does not start the
-broker. The current sequence commands M1 (base) to 5 degrees and ends with M6
-(gripper) at 73 degrees. Since commands are absolute, confirm the base is
-already at 5 degrees and the full movement path is clear before confirming;
-otherwise the base will rotate to 5. The staged values are not a
-collision-checked trajectory or a guarantee of vertical extension.
+to the gateway input topic `robArto/client/motors` in order with two seconds
+between messages and QoS 1; it does not start the gateway. The gateway starts
+its own broker, so no separate Mosquitto service should be running on the same
+port. The current sequence commands M1 (base) to 5 degrees and ends with M6 (gripper)
+at 73 degrees. Since commands are absolute, confirm the base is already at 5 degrees
+and the full movement path is clear before confirming; otherwise the base will
+rotate to 5. The staged values are not a collision-checked trajectory or a
+guarantee of vertical extension. Start the gateway first.
 
 The sketch limits M6 to 10-73 degrees, and automatic pickup now closes it at
 73 degrees to match that limit. A command with M6=90 is rejected; the sketch
@@ -125,7 +178,8 @@ prints the offending motor and allowed range before rejecting the command.
 
 ## Experiment record (2026-12-15)
 
-- The Uno connected to an authenticated Mosquitto broker at
+- During the initial hardware test, the Uno connected to a separately run
+  authenticated Mosquitto broker at
   `192.168.1.159:1883` from `192.168.1.158` as `robArto-uno-r4` and subscribed
   to `robArto/motors`. A malformed `invalid` payload reached the board and was
   rejected without movement.
@@ -140,9 +194,13 @@ prints the offending motor and allowed range before rejecting the command.
   rotates the base to 5 degrees unless it is already there. This current
   sequence has only been checked with `--dry-run` and a loopback-only broker;
   it has not been run on the physical arm.
-- Running the Python sender while Mosquitto was stopped failed with
-  `Connection refused`; no message was delivered in that attempt. Start the
-  broker first, then run `python3 scripts/move_braccio.py`.
+- The first gateway implementation was only an MQTT client/relay and failed
+  with `Connection refused` when no standalone broker was running. The
+  corrected gateway embeds the broker, so no Mosquitto broker process is
+  needed.
+- The embedded-broker gateway was tested on loopback using the Python sender:
+  all three commands reached `robArto/motors`, and an invalid M6=90 command
+  was rejected. This test did not connect to or move the physical arm.
 - An MQTT command with M6=90 is rejected because the documented limit is
   10-73. The automatic close angle was aligned from 80 to the supported maximum
   of 73, and rejected commands now report the motor and allowed range.

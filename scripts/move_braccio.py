@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 
-TOPIC = "robArto/motors"
+TOPIC = "robArto/client/motors"
 COMMANDS = (
     (5, 60, 120, 150, 90, 10),
     (5, 80, 100, 120, 90, 10),
@@ -108,7 +108,7 @@ def publish_commands(settings):
             result.wait_for_publish(timeout=5)
             if not result.is_published():
                 raise RuntimeError(f"Timed out publishing command {index + 1}")
-            print(f"Broker accepted command {index + 1}/{len(COMMANDS)}: {command}")
+            print(f"Published command {index + 1}/{len(COMMANDS)} to gateway: {command}")
             if index < len(COMMANDS) - 1:
                 time.sleep(2)
     finally:
