@@ -10,39 +10,113 @@ use std::time::Duration;
 use rumqttc::{Client, Event, MqttOptions, Packet, QoS};
 use rumqttd::{Broker, Config, ConnectionSettings, RouterConfig, ServerSettings};
 
-const INPUT_TOPIC: &str = "robArto/client/motors";
-const BRACCIO_TOPIC: &str = "robArto/motors";
+const DEFAULT_LISTEN: &str = "0.0.0.0:1883";
+const DEFAULT_INPUT_TOPIC: &str = "robArto/client/motors";
+const DEFAULT_BRACCIO_TOPIC: &str = "robArto/motors";
+const DEFAULT_CLIENT_ID: &str = "robArto-gateway";
 
 struct Settings {
     listen: SocketAddr,
+    input_topic: String,
+    braccio_topic: String,
+    client_id: String,
+    keep_alive_secs: u64,
+    retry_delay_secs: u64,
     username: String,
     password: String,
 }
 
 impl Settings {
     fn from_env() -> Result<Self, Box<dyn Error>> {
+        let env_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(".env");
+        if env_path.exists() {
+            dotenvy::from_path(&env_path)?;
+        }
+
         let listen = env::var("MQTT_LISTEN")
-            .unwrap_or_else(|_| "0.0.0.0:1883".to_owned())
+            .unwrap_or_else(|_| DEFAULT_LISTEN.to_owned())
             .parse::<SocketAddr>()?;
+        let input_topic = env::var("MQTT_INPUT_TOPIC")
+            .unwrap_or_else(|_| DEFAULT_INPUT_TOPIC.to_owned())
+            .trim()
+            .to_owned();
+        let braccio_topic = env::var("MQTT_BRACCIO_TOPIC")
+            .unwrap_or_else(|_| DEFAULT_BRACCIO_TOPIC.to_owned())
+            .trim()
+            .to_owned();
+        validate_topic_names(&input_topic, &braccio_topic)?;
+        let client_id = env::var("MQTT_CLIENT_ID").unwrap_or_else(|_| DEFAULT_CLIENT_ID.to_owned());
+        if client_id.trim().is_empty() {
+            return Err("MQTT_CLIENT_ID must not be empty".into());
+        }
+        let keep_alive_secs = env::var("MQTT_KEEP_ALIVE_SECS")
+            .unwrap_or_else(|_| "30".to_owned())
+            .parse::<u64>()?;
+        let retry_delay_secs = env::var("MQTT_RETRY_DELAY_SECS")
+            .unwrap_or_else(|_| "2".to_owned())
+            .parse::<u64>()?;
+        if retry_delay_secs == 0 {
+            return Err("MQTT_RETRY_DELAY_SECS must be greater than zero".into());
+        }
         let secrets_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../robArto_secrets.h");
-        let secrets = fs::read_to_string(&secrets_path).map_err(|_| {
-            format!(
-                "cannot read MQTT credentials from {}; create it as described in README.md",
-                secrets_path.display()
-            )
-        })?;
-        let username = env::var("MQTT_USERNAME").unwrap_or(read_secret(&secrets, "MQTT_USER")?);
-        let password = env::var("MQTT_PASSWORD").unwrap_or(read_secret(&secrets, "MQTT_PASSWORD")?);
+        let username = credential_from_env_or_secret("MQTT_USERNAME", "MQTT_USER", &secrets_path)?;
+        let password =
+            credential_from_env_or_secret("MQTT_PASSWORD", "MQTT_PASSWORD", &secrets_path)?;
         if username.is_empty() || password.is_empty() {
             return Err("MQTT username and password must not be empty".into());
         }
 
         Ok(Self {
             listen,
+            input_topic,
+            braccio_topic,
+            client_id,
+            keep_alive_secs,
+            retry_delay_secs,
             username,
             password,
         })
     }
+}
+
+fn credential_from_env_or_secret(
+    variable: &str,
+    secret_name: &str,
+    secrets_path: &Path,
+) -> Result<String, Box<dyn Error>> {
+    match env::var(variable) {
+        Ok(value) => Ok(value),
+        Err(env::VarError::NotPresent) => {
+            let secrets = fs::read_to_string(secrets_path).map_err(|error| {
+                format!(
+                    "set {variable} in gateway/.env or cannot read {}: {error}",
+                    secrets_path.display()
+                )
+            })?;
+            read_secret(&secrets, secret_name)
+        }
+        Err(env::VarError::NotUnicode(_)) => {
+            Err(format!("{variable} must contain valid text").into())
+        }
+    }
+}
+
+fn validate_topic_names(input: &str, output: &str) -> Result<(), &'static str> {
+    if input.is_empty()
+        || output.is_empty()
+        || input
+            .chars()
+            .any(|character| matches!(character, '+' | '#'))
+        || output
+            .chars()
+            .any(|character| matches!(character, '+' | '#'))
+    {
+        return Err("MQTT topic names must not be empty or contain wildcards");
+    }
+    if input == output {
+        return Err("MQTT input and output topics must differ");
+    }
+    Ok(())
 }
 
 fn read_secret(header: &str, name: &str) -> Result<String, Box<dyn Error>> {
@@ -156,11 +230,11 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let local_addr = local_broker_addr(settings.listen);
     let mut options = MqttOptions::new(
-        "robArto-gateway",
+        settings.client_id.clone(),
         local_addr.ip().to_string(),
         local_addr.port(),
     );
-    options.set_keep_alive(Duration::from_secs(30));
+    options.set_keep_alive(Duration::from_secs(settings.keep_alive_secs));
     options.set_credentials(settings.username.clone(), settings.password.clone());
 
     let (client, mut connection) = Client::new(options, 16);
@@ -175,7 +249,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                      at {}; retrying.",
                     local_addr
                 );
-                thread::sleep(Duration::from_secs(2));
+                thread::sleep(Duration::from_secs(settings.retry_delay_secs));
                 continue;
             }
             None => return Err("MQTT event loop stopped".into()),
@@ -183,17 +257,25 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         match notification {
             Event::Incoming(Packet::ConnAck(_)) => {
-                client.subscribe(INPUT_TOPIC, QoS::AtLeastOnce)?;
-                println!("Subscribed to {INPUT_TOPIC}");
+                client.subscribe(&settings.input_topic, QoS::AtLeastOnce)?;
+                println!("Subscribed to {}", settings.input_topic);
             }
-            Event::Incoming(Packet::Publish(message)) if message.topic == INPUT_TOPIC => {
+            Event::Incoming(Packet::Publish(message)) if message.topic == settings.input_topic => {
                 match validate_motor_command(&message.payload) {
                     Ok(()) => {
-                        client.publish(BRACCIO_TOPIC, QoS::AtLeastOnce, false, message.payload)?;
-                        println!("Forwarded validated motor command to {BRACCIO_TOPIC}");
+                        client.publish(
+                            &settings.braccio_topic,
+                            QoS::AtLeastOnce,
+                            false,
+                            message.payload,
+                        )?;
+                        println!(
+                            "Forwarded validated motor command to {}",
+                            settings.braccio_topic
+                        );
                     }
                     Err(reason) => {
-                        eprintln!("Rejected command on {INPUT_TOPIC}: {reason}");
+                        eprintln!("Rejected command on {}: {reason}", settings.input_topic);
                     }
                 }
             }
@@ -207,7 +289,15 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_motor_command;
+    use super::{validate_motor_command, validate_topic_names};
+
+    #[test]
+    fn validates_configured_topic_names() {
+        assert!(validate_topic_names("client/motors", "braccio/motors").is_ok());
+        assert!(validate_topic_names("motors", "motors").is_err());
+        assert!(validate_topic_names("client/+", "braccio/motors").is_err());
+        assert!(validate_topic_names("", "braccio/motors").is_err());
+    }
 
     #[test]
     fn accepts_valid_motor_command_with_whitespace() {

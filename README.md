@@ -38,21 +38,31 @@ topic-level access controls, so an MQTT client could publish directly to
 reject malformed or out-of-range commands itself. Keep the gateway's documented
 limits aligned with the sketch's limits.
 
-Run it from the repository root; the gateway loads the MQTT username and
-password from `robArto_secrets.h`, so they match the values used by the
-Arduino and Python sender:
+Copy `gateway/.env.example` to `gateway/.env` to override the gateway's
+runtime settings. The gateway loads this file regardless of its working
+directory; existing shell environment variables take precedence. Topic names,
+broker listen address, relay client ID, keepalive, and reconnect delay can be
+changed there; restart the gateway after editing it. The Python sender reads
+`MQTT_INPUT_TOPIC` and optional credentials from the same file.
+If you change `MQTT_BRACCIO_TOPIC`, update the Arduino sketch subscription to
+match it as well.
+
+MQTT credentials are read from root `robArto_secrets.h` by default, keeping
+them aligned with the Arduino and Python sender. You can instead set
+`MQTT_USERNAME` and `MQTT_PASSWORD` in `gateway/.env`; if set, configure the
+same credentials on the Arduino (the Python sender also reads these overrides).
 
 ```sh
+cp -n gateway/.env.example gateway/.env
 cd gateway
 cargo run
 ```
 
-By default the broker listens on `0.0.0.0:1883`; override this with
-`MQTT_LISTEN`, e.g. `MQTT_LISTEN=192.168.1.10:1883 cargo run`. The embedded
-broker replaces the separate Mosquitto process. Keep it running while using
-the Python sender or Braccio. It uses MQTT username/password authentication
-but no TLS; keep it on a trusted local network and do not expose port 1883 to
-the public internet.
+If you do not create `gateway/.env`, the documented defaults are used. The
+embedded broker replaces the separate Mosquitto process. Keep it running while
+using the Python sender or Braccio. It uses MQTT username/password
+authentication but no TLS; keep it on a trusted local network and do not
+expose port 1883 to the public internet.
 
 Run the gateway validator tests with:
 

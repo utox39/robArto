@@ -2,6 +2,7 @@
 """Send the staged MQTT pose sequence with a constant base target."""
 
 import argparse
+import os
 import re
 import sys
 import threading
@@ -18,6 +19,7 @@ COMMANDS = (
 MOTOR_LIMITS = ((0, 180), (15, 165), (0, 180), (0, 180), (0, 180), (10, 73))
 SCRIPT_DIR = Path(__file__).resolve().parent
 SECRETS_FILE = SCRIPT_DIR.parent / "robArto_secrets.h"
+GATEWAY_ENV_FILE = SCRIPT_DIR.parent / "gateway" / ".env"
 DEFINE_PATTERN = re.compile(
     r'^\s*#define\s+ROBARTO_([A-Z_]+)\s+(?:"([^"]*)"|([0-9]+))\s*$',
     re.MULTILINE,
@@ -25,6 +27,7 @@ DEFINE_PATTERN = re.compile(
 
 
 def load_settings():
+    topic = load_gateway_topic()
     if not SECRETS_FILE.is_file():
         raise RuntimeError(f"Missing local settings file: {SECRETS_FILE}")
 
@@ -33,7 +36,7 @@ def load_settings():
         name: string_value if number_value == "" else number_value
         for name, string_value, number_value in DEFINE_PATTERN.findall(text)
     }
-    required = ("MQTT_BROKER", "MQTT_PORT", "MQTT_USER", "MQTT_PASSWORD")
+    required = ("MQTT_BROKER", "MQTT_PORT")
     missing = [name for name in required if name not in settings]
     if missing:
         raise RuntimeError(
@@ -44,7 +47,33 @@ def load_settings():
         settings["MQTT_PORT"] = int(settings["MQTT_PORT"])
     except ValueError as error:
         raise RuntimeError("ROBARTO_MQTT_PORT must be an integer") from error
+    settings["MQTT_USER"] = os.environ.get("MQTT_USERNAME", settings.get("MQTT_USER", ""))
+    settings["MQTT_PASSWORD"] = os.environ.get(
+        "MQTT_PASSWORD", settings.get("MQTT_PASSWORD", "")
+    )
+    if not settings["MQTT_USER"] or not settings["MQTT_PASSWORD"]:
+        raise RuntimeError(
+            "Set MQTT_USERNAME and MQTT_PASSWORD in gateway/.env or in "
+            f"{SECRETS_FILE}"
+        )
+    settings["MQTT_INPUT_TOPIC"] = topic
     return settings
+
+
+def load_gateway_topic():
+    try:
+        from dotenv import load_dotenv
+    except ImportError as error:
+        raise RuntimeError(
+            "Missing dependency; install it with: "
+            "python3 -m pip install -r scripts/requirements.txt"
+        ) from error
+
+    load_dotenv(GATEWAY_ENV_FILE)
+    topic = os.environ.get("MQTT_INPUT_TOPIC", TOPIC).strip()
+    if not topic:
+        raise RuntimeError("MQTT_INPUT_TOPIC must not be empty")
+    return topic
 
 
 def validate_commands():
@@ -74,6 +103,7 @@ def publish_commands(settings):
 
     connected = threading.Event()
     connection_error = []
+    topic = settings["MQTT_INPUT_TOPIC"]
     client = mqtt.Client(
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
         client_id="robArto-python-controller",
@@ -104,11 +134,11 @@ def publish_commands(settings):
 
         for index, angles in enumerate(COMMANDS):
             command = ",".join(map(str, angles))
-            result = client.publish(TOPIC, command, qos=1, retain=False)
+            result = client.publish(topic, command, qos=1, retain=False)
             result.wait_for_publish(timeout=5)
             if not result.is_published():
                 raise RuntimeError(f"Timed out publishing command {index + 1}")
-            print(f"Published command {index + 1}/{len(COMMANDS)} to gateway: {command}")
+            print(f"Published command {index + 1}/{len(COMMANDS)} to {topic}: {command}")
             if index < len(COMMANDS) - 1:
                 time.sleep(2)
     finally:
