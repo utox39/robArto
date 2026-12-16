@@ -13,12 +13,16 @@ use rumqttd::{Broker, Config, ConnectionSettings, RouterConfig, ServerSettings};
 const DEFAULT_LISTEN: &str = "0.0.0.0:1883";
 const DEFAULT_INPUT_TOPIC: &str = "robArto/client/motors";
 const DEFAULT_BRACCIO_TOPIC: &str = "robArto/motors";
+const DEFAULT_BRACCIO_STATUS_TOPIC: &str = "robArto/braccio/status";
+const DEFAULT_CLIENT_STATUS_TOPIC: &str = "robArto/client/status";
 const DEFAULT_CLIENT_ID: &str = "robArto-gateway";
 
 struct Settings {
     listen: SocketAddr,
     input_topic: String,
     braccio_topic: String,
+    braccio_status_topic: String,
+    client_status_topic: String,
     client_id: String,
     keep_alive_secs: u64,
     retry_delay_secs: u64,
@@ -44,7 +48,20 @@ impl Settings {
             .unwrap_or_else(|_| DEFAULT_BRACCIO_TOPIC.to_owned())
             .trim()
             .to_owned();
-        validate_topic_names(&input_topic, &braccio_topic)?;
+        let braccio_status_topic = env::var("MQTT_BRACCIO_STATUS_TOPIC")
+            .unwrap_or_else(|_| DEFAULT_BRACCIO_STATUS_TOPIC.to_owned())
+            .trim()
+            .to_owned();
+        let client_status_topic = env::var("MQTT_CLIENT_STATUS_TOPIC")
+            .unwrap_or_else(|_| DEFAULT_CLIENT_STATUS_TOPIC.to_owned())
+            .trim()
+            .to_owned();
+        validate_topic_names(&[
+            &input_topic,
+            &braccio_topic,
+            &braccio_status_topic,
+            &client_status_topic,
+        ])?;
         let client_id = env::var("MQTT_CLIENT_ID").unwrap_or_else(|_| DEFAULT_CLIENT_ID.to_owned());
         if client_id.trim().is_empty() {
             return Err("MQTT_CLIENT_ID must not be empty".into());
@@ -70,6 +87,8 @@ impl Settings {
             listen,
             input_topic,
             braccio_topic,
+            braccio_status_topic,
+            client_status_topic,
             client_id,
             keep_alive_secs,
             retry_delay_secs,
@@ -101,22 +120,28 @@ fn credential_from_env_or_secret(
     }
 }
 
-fn validate_topic_names(input: &str, output: &str) -> Result<(), &'static str> {
-    if input.is_empty()
-        || output.is_empty()
-        || input
-            .chars()
-            .any(|character| matches!(character, '+' | '#'))
-        || output
-            .chars()
-            .any(|character| matches!(character, '+' | '#'))
-    {
-        return Err("MQTT topic names must not be empty or contain wildcards");
-    }
-    if input == output {
-        return Err("MQTT input and output topics must differ");
+fn validate_topic_names(topics: &[&str]) -> Result<(), &'static str> {
+    for (index, topic) in topics.iter().enumerate() {
+        if topic.is_empty()
+            || topic
+                .chars()
+                .any(|character| matches!(character, '+' | '#'))
+        {
+            return Err("MQTT topic names must not be empty or contain wildcards");
+        }
+        if topics[..index].contains(topic) {
+            return Err("MQTT topic names must be distinct");
+        }
     }
     Ok(())
+}
+
+fn validate_braccio_status(payload: &[u8]) -> Result<(), &'static str> {
+    let status = std::str::from_utf8(payload).map_err(|_| "status is not UTF-8")?;
+    match status {
+        "IDLE" | "PICKUP" | "PUTDOWN" | "MANUAL" => Ok(()),
+        _ => Err("unknown Braccio status"),
+    }
 }
 
 fn read_secret(header: &str, name: &str) -> Result<String, Box<dyn Error>> {
@@ -258,24 +283,51 @@ fn main() -> Result<(), Box<dyn Error>> {
         match notification {
             Event::Incoming(Packet::ConnAck(_)) => {
                 client.subscribe(&settings.input_topic, QoS::AtLeastOnce)?;
-                println!("Subscribed to {}", settings.input_topic);
+                client.subscribe(&settings.braccio_status_topic, QoS::AtLeastOnce)?;
+                println!(
+                    "Subscribed to {} and {}",
+                    settings.input_topic, settings.braccio_status_topic
+                );
             }
-            Event::Incoming(Packet::Publish(message)) if message.topic == settings.input_topic => {
-                match validate_motor_command(&message.payload) {
-                    Ok(()) => {
-                        client.publish(
-                            &settings.braccio_topic,
-                            QoS::AtLeastOnce,
-                            false,
-                            message.payload,
-                        )?;
-                        println!(
-                            "Forwarded validated motor command to {}",
-                            settings.braccio_topic
-                        );
+            Event::Incoming(Packet::Publish(message)) => {
+                if message.topic == settings.input_topic {
+                    match validate_motor_command(&message.payload) {
+                        Ok(()) => {
+                            client.publish(
+                                &settings.braccio_topic,
+                                QoS::AtLeastOnce,
+                                false,
+                                message.payload,
+                            )?;
+                            println!(
+                                "Forwarded validated motor command to {}",
+                                settings.braccio_topic
+                            );
+                        }
+                        Err(reason) => {
+                            eprintln!("Rejected command on {}: {reason}", settings.input_topic);
+                        }
                     }
-                    Err(reason) => {
-                        eprintln!("Rejected command on {}: {reason}", settings.input_topic);
+                } else if message.topic == settings.braccio_status_topic {
+                    match validate_braccio_status(&message.payload) {
+                        Ok(()) => {
+                            client.publish(
+                                &settings.client_status_topic,
+                                QoS::AtLeastOnce,
+                                true,
+                                message.payload,
+                            )?;
+                            println!(
+                                "Forwarded Braccio status to {}",
+                                settings.client_status_topic
+                            );
+                        }
+                        Err(reason) => {
+                            eprintln!(
+                                "Rejected status on {}: {reason}",
+                                settings.braccio_status_topic
+                            );
+                        }
                     }
                 }
             }
@@ -289,14 +341,31 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{validate_motor_command, validate_topic_names};
+    use super::{validate_braccio_status, validate_motor_command, validate_topic_names};
 
     #[test]
     fn validates_configured_topic_names() {
-        assert!(validate_topic_names("client/motors", "braccio/motors").is_ok());
-        assert!(validate_topic_names("motors", "motors").is_err());
-        assert!(validate_topic_names("client/+", "braccio/motors").is_err());
-        assert!(validate_topic_names("", "braccio/motors").is_err());
+        assert!(
+            validate_topic_names(&[
+                "client/motors",
+                "braccio/motors",
+                "braccio/status",
+                "client/status"
+            ])
+            .is_ok()
+        );
+        assert!(validate_topic_names(&["motors", "motors"]).is_err());
+        assert!(validate_topic_names(&["client/+", "braccio/motors"]).is_err());
+        assert!(validate_topic_names(&["", "braccio/motors"]).is_err());
+    }
+
+    #[test]
+    fn validates_braccio_status_values() {
+        for status in [b"IDLE".as_slice(), b"PICKUP", b"PUTDOWN", b"MANUAL"] {
+            assert!(validate_braccio_status(status).is_ok());
+        }
+        assert!(validate_braccio_status(b"unknown").is_err());
+        assert!(validate_braccio_status(&[0xff]).is_err());
     }
 
     #[test]

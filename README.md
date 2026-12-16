@@ -2,10 +2,17 @@
 
 ## MQTT control (Arduino Uno R4 WiFi)
 
-The Uno subscribes to `robArto/motors`. A command is six comma-separated
-integer angles in `M1,M2,M3,M4,M5,M6` order, for example
+The Uno subscribes to the gateway-forwarded topic `robArto/motors`. A command
+is six comma-separated integer angles in `M1,M2,M3,M4,M5,M6` order, for example
 `90,45,90,90,90,10`. The accepted ranges are M1 0-180, M2 15-165, M3-M5
 0-180, and M6 10-73.
+
+The Uno publishes its state (`IDLE`, `PICKUP`, `PUTDOWN`, or `MANUAL`) to
+`robArto/braccio/status`. The gateway subscribes to that device-facing topic,
+validates the status, and republishes it retained on `robArto/client/status`.
+Clients subscribe only to the client-facing topic. `MANUAL` covers execution
+of queued MQTT motor commands. The retained value may be stale if the board
+disconnects.
 
 The sketch validates each message and stores accepted commands in an
 eight-command FIFO. If the queue is full, the newest command is dropped and
@@ -21,6 +28,7 @@ the middleware relay:
 
 ```text
 client -> robArto/client/motors -> Rust gateway -> robArto/motors -> Braccio
+client <- robArto/client/status <- Rust gateway <- robArto/braccio/status <- Braccio
 ```
 
 The Uno and clients connect directly to the broker started by the gateway. Its
@@ -35,15 +43,22 @@ it. This is an actuator safety guard, not a replacement for the gateway's
 client-facing validation. The broker currently uses shared credentials without
 topic-level access controls, so an MQTT client could publish directly to
 `robArto/motors` and bypass the relay. The MCU must therefore continue to
-reject malformed or out-of-range commands itself. Keep the gateway's documented
-limits aligned with the sketch's limits.
+reject malformed or out-of-range commands itself. Topic separation makes the
+gateway the intended route, but this broker configuration does not enforce
+that route against a client that publishes directly to the Braccio topic.
+Strict gateway-only publishing requires topic ACLs and separate client/device
+permissions. Keep the gateway's documented limits aligned with the sketch's
+limits.
 
 Copy `gateway/.env.example` to `gateway/.env` to override the gateway's
 runtime settings. The gateway loads this file regardless of its working
 directory; existing shell environment variables take precedence. Topic names,
 broker listen address, relay client ID, keepalive, and reconnect delay can be
 changed there; restart the gateway after editing it. The Python sender reads
-`MQTT_INPUT_TOPIC` and optional credentials from the same file.
+`MQTT_INPUT_TOPIC`, `MQTT_CLIENT_STATUS_TOPIC`, and optional credentials from
+the same file. `MQTT_BRACCIO_STATUS_TOPIC` must match `mqtt_status_topic` in
+the Arduino sketch. The client should subscribe to `MQTT_CLIENT_STATUS_TOPIC`,
+not the Arduino's device-facing status topic.
 If you change `MQTT_BRACCIO_TOPIC`, update the Arduino sketch subscription to
 match it as well.
 
@@ -174,7 +189,9 @@ python3 scripts/move_braccio.py
 The script reads broker settings from the root `robArto_secrets.h`, prints all
 targets, validates each motor range, and requires typing `MOVE`. It publishes
 to the gateway input topic `robArto/client/motors` in order with two seconds
-between messages and QoS 1; it does not start the gateway. The gateway starts
+between messages and QoS 1. It also subscribes to the status topic, prints
+updates, and remains connected until stopped with Ctrl+C; it does not start
+the gateway. The gateway starts
 its own broker, so no separate Mosquitto service should be running on the same
 port. The current sequence commands M1 (base) to 5 degrees and ends with M6 (gripper)
 at 73 degrees. Since commands are absolute, confirm the base is already at 5 degrees

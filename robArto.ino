@@ -51,11 +51,19 @@ const uint16_t mqtt_port = ROBARTO_MQTT_PORT;
 const char *mqtt_user = ROBARTO_MQTT_USER;
 const char *mqtt_password = ROBARTO_MQTT_PASSWORD;
 const char *mqtt_topic = "robArto/motors";
+const char *mqtt_status_topic = "robArto/braccio/status";
 const char *mqtt_client_id = "robArto-uno-r4";
 
 const uint8_t COMMAND_QUEUE_SIZE = 8;
 const unsigned long WIFI_RETRY_INTERVAL = 10000;
 const unsigned long MQTT_RETRY_INTERVAL = 60000;
+
+enum BraccioStatus : uint8_t {
+  STATUS_IDLE,
+  STATUS_PICKUP,
+  STATUS_PUTDOWN,
+  STATUS_MANUAL
+};
 
 Servo base;
 Servo shoulder;
@@ -92,6 +100,38 @@ uint8_t command_queue_count = 0;
 unsigned long last_wifi_attempt = 0;
 unsigned long last_mqtt_attempt = 0;
 unsigned long mqtt_service_time_us = 0;
+BraccioStatus braccio_status = STATUS_IDLE;
+bool status_needs_publish = true;
+
+const char *statusName(BraccioStatus status) {
+  switch (status) {
+    case STATUS_PICKUP: return "PICKUP";
+    case STATUS_PUTDOWN: return "PUTDOWN";
+    case STATUS_MANUAL: return "MANUAL";
+    case STATUS_IDLE:
+    default: return "IDLE";
+  }
+}
+
+void publishBraccioStatus() {
+  if (!status_needs_publish || !mqtt_client.connected()) return;
+
+  if (mqtt_client.publish(mqtt_status_topic, statusName(braccio_status), true)) {
+    status_needs_publish = false;
+    Serial.print("Published Braccio status: ");
+    Serial.println(statusName(braccio_status));
+  }
+}
+
+void setBraccioStatus(BraccioStatus status) {
+  if (braccio_status == status) return;
+
+  braccio_status = status;
+  status_needs_publish = true;
+  Serial.print("Braccio status changed locally: ");
+  Serial.println(statusName(braccio_status));
+  publishBraccioStatus();
+}
 
 bool parseMotorCommand(const byte *payload, unsigned int length, MotorCommand &command) {
   unsigned int position = 0;
@@ -143,6 +183,8 @@ void enqueueMotorCommand(const MotorCommand &command) {
   uint8_t tail = (command_queue_head + command_queue_count) % COMMAND_QUEUE_SIZE;
   command_queue[tail] = command;
   command_queue_count++;
+  Serial.print("Queued MQTT motor command; queue size=");
+  Serial.println(command_queue_count);
 }
 
 bool dequeueMotorCommand(MotorCommand &command) {
@@ -174,6 +216,7 @@ void serviceMqtt() {
 
   unsigned long started = micros();
   mqtt_client.loop();
+  publishBraccioStatus();
   mqtt_service_time_us += micros() - started;
 }
 
@@ -213,19 +256,29 @@ void maintainMqttConnection() {
   if (!mqtt_client.subscribe(mqtt_topic)) {
     Serial.println("MQTT subscription failed");
     mqtt_client.disconnect();
+    return;
   }
+  status_needs_publish = true;
+  publishBraccioStatus();
 }
 
 bool executeQueuedCommand() {
   MotorCommand command;
   if (!dequeueMotorCommand(command)) return false;
 
-  Serial.println("Executing queued MQTT motor command");
+  Serial.print("Executing queued MQTT motor command: ");
+  for (uint8_t motor = 0; motor < 6; motor++) {
+    if (motor > 0) Serial.print(",");
+    Serial.print(command.angles[motor]);
+  }
+  Serial.println();
+  setBraccioStatus(STATUS_MANUAL);
   unsigned long started = millis();
   betterServoMovement(step_delay, command.angles[0], command.angles[1], command.angles[2],
                       command.angles[3], command.angles[4], command.angles[5]);
   Serial.print("MQTT motor command finished; elapsed ms=");
   Serial.println(millis() - started);
+  if (command_queue_count == 0) setBraccioStatus(STATUS_IDLE);
   return true;
 }
 
@@ -433,9 +486,12 @@ void loop() {
   if (d > 0 && d <= DISTANCE_THRESHOLD) {
     Serial.print("Package detected; starting cycle at ms=");
     Serial.println(millis());
+    setBraccioStatus(STATUS_PICKUP);
     if (pickup(d)) {
+      setBraccioStatus(STATUS_PUTDOWN);
       putdown();
     }
+    setBraccioStatus(STATUS_IDLE);
     Serial.print("Package cycle finished at ms=");
     Serial.println(millis());
   }
