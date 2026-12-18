@@ -1,0 +1,5 @@
+# Only the Node-RED node is needed in the build context; this also keeps
+# robArto_secrets.h and gateway/.env out of the image.
+*
+!client
+client/node_modules

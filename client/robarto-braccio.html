@@ -1,0 +1,106 @@
+<script type="text/javascript">
+    RED.nodes.registerType("robarto-braccio", {
+        category: "network",
+        color: "#d8bfd8",
+        defaults: {
+            name: { value: "" },
+            host: { value: "localhost", required: true },
+            port: {
+                value: 1883,
+                required: true,
+                validate: RED.validators.number(),
+            },
+            clientId: { value: "" },
+            motorsTopic: {
+                value: "robArto/client/motors",
+                required: true,
+                validate: RED.validators.regex(/^[^+#]+$/),
+            },
+            statusTopic: {
+                value: "robArto/client/status",
+                required: true,
+                validate: RED.validators.regex(/^[^+#]+$/),
+            },
+        },
+        credentials: {
+            username: { type: "text" },
+            password: { type: "password" },
+        },
+        inputs: 1,
+        outputs: 1,
+        icon: "bridge.svg",
+        label: function () {
+            return this.name || "robArto Braccio";
+        },
+        inputLabels: "motor angles",
+        outputLabels: "Braccio status",
+        paletteLabel: "robArto braccio",
+    });
+</script>
+
+<script type="text/html" data-template-name="robarto-braccio">
+    <div class="form-row">
+        <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+        <input type="text" id="node-input-name" placeholder="robArto Braccio" />
+    </div>
+    <div class="form-row">
+        <label for="node-input-host"><i class="fa fa-server"></i> Broker</label>
+        <input type="text" id="node-input-host" placeholder="gateway host or IP" />
+    </div>
+    <div class="form-row">
+        <label for="node-input-port"><i class="fa fa-random"></i> Port</label>
+        <input type="text" id="node-input-port" placeholder="1883" />
+    </div>
+    <div class="form-row">
+        <label for="node-input-username"><i class="fa fa-user"></i> Username</label>
+        <input type="text" id="node-input-username" />
+    </div>
+    <div class="form-row">
+        <label for="node-input-password"><i class="fa fa-lock"></i> Password</label>
+        <input type="password" id="node-input-password" />
+    </div>
+    <div class="form-row">
+        <label for="node-input-clientId"><i class="fa fa-id-badge"></i> Client ID</label>
+        <input type="text" id="node-input-clientId" placeholder="random if empty" />
+    </div>
+    <div class="form-row">
+        <label for="node-input-motorsTopic"><i class="fa fa-arrow-right"></i> Motors</label>
+        <input type="text" id="node-input-motorsTopic" />
+    </div>
+    <div class="form-row">
+        <label for="node-input-statusTopic"><i class="fa fa-arrow-left"></i> Status</label>
+        <input type="text" id="node-input-statusTopic" />
+    </div>
+</script>
+
+<script type="text/html" data-help-name="robarto-braccio">
+    <p>Moves the Braccio arm manually through the robArto gateway, and reports
+    the Braccio status.</p>
+
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">array | string | object</span></dt>
+        <dd>Six absolute motor angles in M1..M6 order, given as
+        <code>[90, 45, 90, 90, 90, 10]</code>, <code>"90,45,90,90,90,10"</code>
+        or <code>{m1: 90, m2: 45, m3: 90, m4: 90, m5: 90, m6: 10}</code>.</dd>
+    </dl>
+    <p>Allowed ranges: M1 0-180, M2 15-165, M3-M5 0-180, M6 10-73. Invalid
+    commands are not sent and raise an error that a Catch node can handle.
+    A command is published with QoS 1 to the motors topic
+    (<code>robArto/client/motors</code>), where the gateway validates it again
+    and forwards it to the Braccio. Commands received while the node is
+    disconnected are dropped, not queued.</p>
+    <p>The angles are absolute targets. The arm cannot report its current
+    angles, so make sure its whole path is clear before you send a command.</p>
+
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">string</span></dt>
+        <dd>The Braccio status: <code>IDLE</code>, <code>PICKUP</code>,
+        <code>PUTDOWN</code> or <code>MANUAL</code>, as received on the status
+        topic (<code>robArto/client/status</code>).</dd>
+        <dt>retained <span class="property-type">boolean</span></dt>
+        <dd><code>true</code> when the status is the retained value from the
+        gateway, which may be stale if the board went offline.</dd>
+    </dl>
+</script>

@@ -1,0 +1,716 @@
+[
+    {
+        "id": "f6f2187d.f17ca8",
+        "type": "tab",
+        "label": "Flow 1",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "0b4b86d50f634477",
+        "type": "ui-base",
+        "name": "My Dashboard",
+        "path": "/dashboard",
+        "appIcon": "",
+        "includeClientData": true,
+        "acceptsClientConfig": [
+            "ui-notification",
+            "ui-control"
+        ],
+        "showPathInSidebar": false,
+        "headerContent": "page",
+        "navigationStyle": "default",
+        "titleBarStyle": "default",
+        "showReconnectNotification": true,
+        "notificationDisplayTime": 1,
+        "showDisconnectNotification": true,
+        "allowInstall": false,
+        "allowDebugView": true
+    },
+    {
+        "id": "daeb3aaff44986b9",
+        "type": "ui-theme",
+        "name": "Default Theme",
+        "colors": {
+            "surface": "#fcfcfd",
+            "primary": "#0d74ce",
+            "bgPage": "#f9f9fb",
+            "groupBg": "#ffffff",
+            "groupOutline": "#d9d9e0"
+        },
+        "sizes": {
+            "density": "default",
+            "pagePadding": "12px",
+            "groupGap": "12px",
+            "groupBorderRadius": "4px",
+            "widgetGap": "12px"
+        }
+    },
+    {
+        "id": "b13e04901f6ec60b",
+        "type": "ui-page",
+        "name": "Page 1",
+        "ui": "0b4b86d50f634477",
+        "path": "/page1",
+        "icon": "home",
+        "layout": "grid",
+        "theme": "daeb3aaff44986b9",
+        "breakpoints": [
+            {
+                "name": "Default",
+                "px": 0,
+                "cols": 3
+            },
+            {
+                "name": "Tablet",
+                "px": 576,
+                "cols": 6
+            },
+            {
+                "name": "Small Desktop",
+                "px": 768,
+                "cols": 9
+            },
+            {
+                "name": "Desktop",
+                "px": 1024,
+                "cols": 12
+            }
+        ],
+        "tabs": [],
+        "untabbedGroups": "tabs",
+        "order": 1,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "100d06bdcb06e89a",
+        "type": "ui-group",
+        "name": "robArto",
+        "page": "b13e04901f6ec60b",
+        "width": 6,
+        "height": 1,
+        "order": 1,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default",
+        "keepLoaded": false,
+        "tab": ""
+    },
+    {
+        "id": "3cc11d24.ff01a2",
+        "type": "comment",
+        "z": "f6f2187d.f17ca8",
+        "name": "WARNING: please check you have started this container with a volume that is mounted to /data\\n otherwise any flow changes are lost when you redeploy or upgrade the container\\n (e.g. upgrade to a more recent node-red docker image).\\n  If you are using named volumes you can ignore this warning.\\n Double click or see info side panel to learn how to start Node-RED in Docker to save your work",
+        "info": "\nTo start docker with a bind mount volume (-v option), for example:\n\n```\ndocker run -it -p 1880:1880 -v /home/user/node_red_data:/data --name mynodered nodered/node-red\n```\n\nwhere `/home/user/node_red_data` is a directory on your host machine where you want to store your flows.\n\nIf you do not do this then you can experiment and redploy flows, but if you restart or upgrade the container the flows will be disconnected and lost. \n\nThey will still exist in a hidden data volume, which can be recovered using standard docker techniques, but that is much more complex than just starting with a named volume as described above.",
+        "x": 350,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "2e451dbab6922347",
+        "type": "robarto-braccio",
+        "z": "f6f2187d.f17ca8",
+        "name": "",
+        "host": "192.168.1.117",
+        "port": 1883,
+        "clientId": "",
+        "motorsTopic": "robArto/client/motors",
+        "statusTopic": "robArto/client/status",
+        "x": 740,
+        "y": 640,
+        "wires": [
+            [
+                "18688e2e56f6aa16",
+                "a1b2c3d4e5f60202"
+            ]
+        ]
+    },
+    {
+        "id": "18688e2e56f6aa16",
+        "type": "debug",
+        "z": "f6f2187d.f17ca8",
+        "name": "debug 1",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 970,
+        "y": 640,
+        "wires": []
+    },
+    {
+        "id": "9aadc028cbc50020",
+        "type": "ui-button",
+        "z": "f6f2187d.f17ca8",
+        "group": "100d06bdcb06e89a",
+        "name": "Button",
+        "label": "Execute",
+        "order": 7,
+        "width": 0,
+        "height": 0,
+        "emulateClick": false,
+        "tooltip": "",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "",
+        "iconPosition": "left",
+        "payload": "angles",
+        "payloadType": "flow",
+        "topic": "",
+        "topicType": "str",
+        "buttonColor": "",
+        "textColor": "",
+        "iconColor": "",
+        "enableClick": true,
+        "enablePointerdown": false,
+        "pointerdownPayload": "",
+        "pointerdownPayloadType": "str",
+        "enablePointerup": false,
+        "pointerupPayload": "",
+        "pointerupPayloadType": "str",
+        "x": 500,
+        "y": 640,
+        "wires": [
+            [
+                "57e08c100fd09a45",
+                "a1b2c3d4e5f60303"
+            ]
+        ]
+    },
+    {
+        "id": "57e08c100fd09a45",
+        "type": "debug",
+        "z": "f6f2187d.f17ca8",
+        "name": "debug 2",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 720,
+        "y": 700,
+        "wires": []
+    },
+    {
+        "id": "a1b2c3d4e5f60101",
+        "type": "inject",
+        "z": "f6f2187d.f17ca8",
+        "name": "on start",
+        "props": [],
+        "repeat": "",
+        "crontab": "",
+        "once": true,
+        "onceDelay": 0.5,
+        "topic": "",
+        "x": 110,
+        "y": 420,
+        "wires": [
+            [
+                "a1b2c3d4e5f60102"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60102",
+        "type": "function",
+        "z": "f6f2187d.f17ca8",
+        "name": "home pose",
+        "func": "// Safety pose the Braccio takes at boot (Braccio.begin in robArto.ino).\nconst home = { m1: 90, m2: 45, m3: 180, m4: 180, m5: 90, m6: 10 };\nflow.set(\"angles\", { ...home });\nflow.set(\"commanded\", { ...home });\n// One message per slider output, so the dashboard shows the same values.\nreturn Object.keys(home).map((key) => ({ topic: key, payload: home[key] }));\n",
+        "outputs": 6,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 280,
+        "y": 420,
+        "wires": [
+            [
+                "a1b2c3d4e5f60001"
+            ],
+            [
+                "a1b2c3d4e5f60002"
+            ],
+            [
+                "a1b2c3d4e5f60003"
+            ],
+            [
+                "a1b2c3d4e5f60004"
+            ],
+            [
+                "a1b2c3d4e5f60005"
+            ],
+            [
+                "a1b2c3d4e5f60006"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60103",
+        "type": "function",
+        "z": "f6f2187d.f17ca8",
+        "name": "store angle",
+        "func": "// msg.topic is the slider's motor key (m1..m6).\nconst angles = flow.get(\"angles\") || {};\nangles[msg.topic] = msg.payload;\nflow.set(\"angles\", angles);\nreturn null;\n",
+        "outputs": 0,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 720,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "a1b2c3d4e5f60001",
+        "type": "ui-slider",
+        "z": "f6f2187d.f17ca8",
+        "group": "100d06bdcb06e89a",
+        "name": "M1 base",
+        "label": "M1 base (0-180)",
+        "tooltip": "",
+        "order": 1,
+        "width": 0,
+        "height": 0,
+        "passthru": false,
+        "outs": "end",
+        "topic": "m1",
+        "topicType": "str",
+        "thumbLabel": true,
+        "showTicks": "false",
+        "min": 0,
+        "max": 180,
+        "step": 1,
+        "className": "",
+        "iconPrepend": "",
+        "iconAppend": "",
+        "color": "",
+        "colorTrack": "",
+        "colorThumb": "",
+        "showTextField": true,
+        "x": 500,
+        "y": 340,
+        "wires": [
+            [
+                "a1b2c3d4e5f60103"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60002",
+        "type": "ui-slider",
+        "z": "f6f2187d.f17ca8",
+        "group": "100d06bdcb06e89a",
+        "name": "M2 shoulder",
+        "label": "M2 shoulder (15-165)",
+        "tooltip": "",
+        "order": 2,
+        "width": 0,
+        "height": 0,
+        "passthru": false,
+        "outs": "end",
+        "topic": "m2",
+        "topicType": "str",
+        "thumbLabel": true,
+        "showTicks": "false",
+        "min": 15,
+        "max": 165,
+        "step": 1,
+        "className": "",
+        "iconPrepend": "",
+        "iconAppend": "",
+        "color": "",
+        "colorTrack": "",
+        "colorThumb": "",
+        "showTextField": true,
+        "x": 500,
+        "y": 380,
+        "wires": [
+            [
+                "a1b2c3d4e5f60103"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60003",
+        "type": "ui-slider",
+        "z": "f6f2187d.f17ca8",
+        "group": "100d06bdcb06e89a",
+        "name": "M3 elbow",
+        "label": "M3 elbow (0-180)",
+        "tooltip": "",
+        "order": 3,
+        "width": 0,
+        "height": 0,
+        "passthru": false,
+        "outs": "end",
+        "topic": "m3",
+        "topicType": "str",
+        "thumbLabel": true,
+        "showTicks": "false",
+        "min": 0,
+        "max": 180,
+        "step": 1,
+        "className": "",
+        "iconPrepend": "",
+        "iconAppend": "",
+        "color": "",
+        "colorTrack": "",
+        "colorThumb": "",
+        "showTextField": true,
+        "x": 500,
+        "y": 420,
+        "wires": [
+            [
+                "a1b2c3d4e5f60103"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60004",
+        "type": "ui-slider",
+        "z": "f6f2187d.f17ca8",
+        "group": "100d06bdcb06e89a",
+        "name": "M4 wrist vertical",
+        "label": "M4 wrist vertical (0-180)",
+        "tooltip": "",
+        "order": 4,
+        "width": 0,
+        "height": 0,
+        "passthru": false,
+        "outs": "end",
+        "topic": "m4",
+        "topicType": "str",
+        "thumbLabel": true,
+        "showTicks": "false",
+        "min": 0,
+        "max": 180,
+        "step": 1,
+        "className": "",
+        "iconPrepend": "",
+        "iconAppend": "",
+        "color": "",
+        "colorTrack": "",
+        "colorThumb": "",
+        "showTextField": true,
+        "x": 500,
+        "y": 460,
+        "wires": [
+            [
+                "a1b2c3d4e5f60103"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60005",
+        "type": "ui-slider",
+        "z": "f6f2187d.f17ca8",
+        "group": "100d06bdcb06e89a",
+        "name": "M5 wrist rotation",
+        "label": "M5 wrist rotation (0-180)",
+        "tooltip": "",
+        "order": 5,
+        "width": 0,
+        "height": 0,
+        "passthru": false,
+        "outs": "end",
+        "topic": "m5",
+        "topicType": "str",
+        "thumbLabel": true,
+        "showTicks": "false",
+        "min": 0,
+        "max": 180,
+        "step": 1,
+        "className": "",
+        "iconPrepend": "",
+        "iconAppend": "",
+        "color": "",
+        "colorTrack": "",
+        "colorThumb": "",
+        "showTextField": true,
+        "x": 500,
+        "y": 500,
+        "wires": [
+            [
+                "a1b2c3d4e5f60103"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60006",
+        "type": "ui-slider",
+        "z": "f6f2187d.f17ca8",
+        "group": "100d06bdcb06e89a",
+        "name": "M6 gripper",
+        "label": "M6 gripper (10-73)",
+        "tooltip": "",
+        "order": 6,
+        "width": 0,
+        "height": 0,
+        "passthru": false,
+        "outs": "end",
+        "topic": "m6",
+        "topicType": "str",
+        "thumbLabel": true,
+        "showTicks": "false",
+        "min": 10,
+        "max": 73,
+        "step": 1,
+        "className": "",
+        "iconPrepend": "",
+        "iconAppend": "",
+        "color": "",
+        "colorTrack": "",
+        "colorThumb": "",
+        "showTextField": true,
+        "x": 500,
+        "y": 540,
+        "wires": [
+            [
+                "a1b2c3d4e5f60103"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60201",
+        "type": "ui-group",
+        "name": "Braccio status",
+        "page": "b13e04901f6ec60b",
+        "width": 3,
+        "height": 1,
+        "order": 2,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default",
+        "keepLoaded": false,
+        "tab": ""
+    },
+    {
+        "id": "a1b2c3d4e5f60202",
+        "type": "ui-text",
+        "z": "f6f2187d.f17ca8",
+        "group": "a1b2c3d4e5f60201",
+        "order": 1,
+        "width": 0,
+        "height": 0,
+        "name": "Braccio status",
+        "label": "Status",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": true,
+        "font": "Helvetica",
+        "fontSize": 20,
+        "color": "#0d74ce",
+        "wrapText": false,
+        "className": "",
+        "value": "payload",
+        "valueType": "msg",
+        "x": 990,
+        "y": 580,
+        "wires": []
+    },
+    {
+        "id": "a1b2c3d4e5f60301",
+        "type": "ui-group",
+        "name": "Presets",
+        "page": "b13e04901f6ec60b",
+        "width": 3,
+        "height": 1,
+        "order": 3,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default",
+        "keepLoaded": false,
+        "tab": ""
+    },
+    {
+        "id": "a1b2c3d4e5f60302",
+        "type": "function",
+        "z": "f6f2187d.f17ca8",
+        "name": "preset pose",
+        "func": "// Rest pose: the safety pose set by Braccio.begin() in robArto.ino.\nconst HOME = { m1: 90, m2: 45, m3: 180, m4: 180, m5: 90, m6: 10 };\nconst GRIPPER_OPEN = 10;\nconst GRIPPER_CLOSED = 73;\n\n// Commands are absolute, so the gripper presets resend the last pose sent to\n// the arm with only M6 changed; the other joints stay where they are.\nconst commanded = flow.get(\"commanded\") || HOME;\nconst angles = flow.get(\"angles\") || { ...HOME };\nlet target;\nif (msg.payload === \"rest\") {\n    target = { ...HOME };\n    Object.assign(angles, HOME);\n} else if (msg.payload === \"open\" || msg.payload === \"close\") {\n    const m6 = msg.payload === \"open\" ? GRIPPER_OPEN : GRIPPER_CLOSED;\n    target = { ...commanded, m6 };\n    angles.m6 = m6;\n} else {\n    node.warn(`Unknown preset ${JSON.stringify(msg.payload)}`);\n    return null;\n}\nflow.set(\"angles\", angles);\n\n// Output 1: the command. Outputs 2-7: the M1..M6 sliders, so they show it.\nconst keys = [\"m1\", \"m2\", \"m3\", \"m4\", \"m5\", \"m6\"];\nconst sliders = keys.map((key) =>\n    msg.payload === \"rest\" || key === \"m6\" ? { topic: key, payload: angles[key] } : null\n);\nreturn [{ topic: \"preset\", preset: msg.payload, payload: target }, ...sliders];\n",
+        "outputs": 7,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 300,
+        "y": 800,
+        "wires": [
+            [
+                "a1b2c3d4e5f60303"
+            ],
+            [
+                "a1b2c3d4e5f60001"
+            ],
+            [
+                "a1b2c3d4e5f60002"
+            ],
+            [
+                "a1b2c3d4e5f60003"
+            ],
+            [
+                "a1b2c3d4e5f60004"
+            ],
+            [
+                "a1b2c3d4e5f60005"
+            ],
+            [
+                "a1b2c3d4e5f60006"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60303",
+        "type": "function",
+        "z": "f6f2187d.f17ca8",
+        "name": "send command",
+        "func": "// Remembers the last pose sent to the arm, for the gripper presets.\nflow.set(\"commanded\", { ...msg.payload });\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 520,
+        "y": 720,
+        "wires": [
+            [
+                "2e451dbab6922347"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60311",
+        "type": "ui-button",
+        "z": "f6f2187d.f17ca8",
+        "group": "a1b2c3d4e5f60301",
+        "name": "Rest position",
+        "label": "Rest position",
+        "order": 1,
+        "width": 0,
+        "height": 0,
+        "emulateClick": false,
+        "tooltip": "",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "",
+        "iconPosition": "left",
+        "payload": "rest",
+        "payloadType": "str",
+        "topic": "preset",
+        "topicType": "str",
+        "buttonColor": "",
+        "textColor": "",
+        "iconColor": "",
+        "enableClick": true,
+        "enablePointerdown": false,
+        "pointerdownPayload": "",
+        "pointerdownPayloadType": "str",
+        "enablePointerup": false,
+        "pointerupPayload": "",
+        "pointerupPayloadType": "str",
+        "x": 110,
+        "y": 760,
+        "wires": [
+            [
+                "a1b2c3d4e5f60302"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60312",
+        "type": "ui-button",
+        "z": "f6f2187d.f17ca8",
+        "group": "a1b2c3d4e5f60301",
+        "name": "Open gripper",
+        "label": "Open gripper",
+        "order": 2,
+        "width": 0,
+        "height": 0,
+        "emulateClick": false,
+        "tooltip": "",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "",
+        "iconPosition": "left",
+        "payload": "open",
+        "payloadType": "str",
+        "topic": "preset",
+        "topicType": "str",
+        "buttonColor": "",
+        "textColor": "",
+        "iconColor": "",
+        "enableClick": true,
+        "enablePointerdown": false,
+        "pointerdownPayload": "",
+        "pointerdownPayloadType": "str",
+        "enablePointerup": false,
+        "pointerupPayload": "",
+        "pointerupPayloadType": "str",
+        "x": 110,
+        "y": 800,
+        "wires": [
+            [
+                "a1b2c3d4e5f60302"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60313",
+        "type": "ui-button",
+        "z": "f6f2187d.f17ca8",
+        "group": "a1b2c3d4e5f60301",
+        "name": "Close gripper",
+        "label": "Close gripper",
+        "order": 3,
+        "width": 0,
+        "height": 0,
+        "emulateClick": false,
+        "tooltip": "",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "",
+        "iconPosition": "left",
+        "payload": "close",
+        "payloadType": "str",
+        "topic": "preset",
+        "topicType": "str",
+        "buttonColor": "",
+        "textColor": "",
+        "iconColor": "",
+        "enableClick": true,
+        "enablePointerdown": false,
+        "pointerdownPayload": "",
+        "pointerdownPayloadType": "str",
+        "enablePointerup": false,
+        "pointerupPayload": "",
+        "pointerupPayloadType": "str",
+        "x": 110,
+        "y": 840,
+        "wires": [
+            [
+                "a1b2c3d4e5f60302"
+            ]
+        ]
+    }
+]

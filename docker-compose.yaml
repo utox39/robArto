@@ -1,0 +1,18 @@
+services:
+  node-red:
+    build:
+      context: .
+      dockerfile: Dockerfile.node-red
+    ports:
+      - "1880:1880"
+    volumes:
+      # Flows, settings and encrypted credentials survive rebuilds.
+      - node-red-data:/data
+    # Lets the robArto node reach a gateway running on the host as
+    # host.docker.internal (built in on Docker Desktop, needed on Linux).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+volumes:
+  node-red-data:

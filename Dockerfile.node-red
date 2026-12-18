@@ -1,0 +1,13 @@
+FROM nodered/node-red:5.0.10-24
+
+# Node-RED in this image loads nodes installed in /usr/src/node-red (its WORKDIR).
+# --install-links copies the package and installs its mqtt dependency in the image.
+# The flows use Dashboard 2, so it is installed here too instead of from the palette.
+COPY --chown=node-red:node-red client /usr/src/node-red/robarto-client
+RUN npm install --omit=dev --no-audit --no-fund --install-links \
+        ./robarto-client \
+        @flowfuse/node-red-dashboard@1.40.1
+
+# Default flows. Docker copies them into the /data volume only when the volume
+# is created empty; an existing volume keeps the flows deployed in the editor.
+COPY --chown=node-red:node-red client/node-red/flows.json /data/flows.json

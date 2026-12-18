@@ -1,0 +1,32 @@
+{
+  "name": "node-red-contrib-robarto",
+  "version": "0.1.0",
+  "description": "Node-RED node for manual control and status of the robArto Braccio arm over MQTT",
+  "private": true,
+  "license": "UNLICENSED",
+  "keywords": [
+    "node-red",
+    "mqtt",
+    "braccio"
+  ],
+  "files": [
+    "robarto-braccio.js",
+    "robarto-braccio.html",
+    "lib/"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "mqtt": "^5.10.0"
+  },
+  "node-red": {
+    "version": ">=3.0.0",
+    "nodes": {
+      "robarto-braccio": "robarto-braccio.js"
+    }
+  }
+}
