@@ -1,5 +1,19 @@
 # robArto
 
+## Start the Node-RED client
+
+From the repository root, run the Node-RED client, print copyable dashboard
+addresses, and stop it with Ctrl+C:
+
+```sh
+python3 scripts/run_client.py
+```
+
+The script builds and starts the Compose service, waits for the dashboard, and
+prints local and LAN URLs plus the configured Raspberry Pi MQTT address. The
+gateway itself must already be running on the Pi. It follows the container
+logs while running and stops Node-RED when you press Ctrl+C.
+
 ## MQTT control (Arduino Uno R4 WiFi)
 
 The Uno subscribes to the gateway-forwarded topic `robArto/motors`. A command
