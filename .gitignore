@@ -3,3 +3,4 @@
 robArto_secrets.h
 /gateway/.env
 /gateway/target/
+/client/node_modules/
